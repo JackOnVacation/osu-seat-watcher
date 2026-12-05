@@ -14,6 +14,6 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests
-      - run: python check.py
+      - run: python check.py --test
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
