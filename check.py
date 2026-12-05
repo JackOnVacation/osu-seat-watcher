@@ -11,6 +11,15 @@ TOPIC = os.environ.get("NTFY_TOPIC")
 
 API_URL = "https://classes.oregonstate.edu/api/?page=fose&route=details"
 
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    "Content-Type": "application/json",
+    "Accept": "application/json, text/plain, */*",
+    "Origin": "https://classes.oregonstate.edu",
+    "Referer": "https://classes.oregonstate.edu/",
+}
+
 
 def notify(title, message, priority="default"):
     if not TOPIC:
@@ -30,18 +39,27 @@ def notify(title, message, priority="default"):
 
 def get_seats():
     payload = {"key": f"crn:{CRN}", "srcdb": TERM, "matched": f"crn:{CRN}"}
-    resp = requests.post(API_URL, data=json.dumps(payload), timeout=30)
-    resp.raise_for_status()
-    data = resp.json()
+    resp = requests.post(API_URL, data=json.dumps(payload), headers=HEADERS, timeout=30)
 
-    # Flatten everything in the response into one block of plain text
+    print("HTTP status:", resp.status_code)
+    print("Content-Type:", resp.headers.get("Content-Type"))
+    print("First 600 characters of reply:")
+    print(resp.text[:600])
+    print("-----")
+
+    try:
+        data = resp.json()
+    except ValueError:
+        print("Reply was not JSON.")
+        return None
+
     text = " ".join(str(v) for v in data.values())
     text = re.sub(r"<[^>]+>", " ", text)
     text = re.sub(r"\s+", " ", text)
 
     match = re.search(r"Seats Avail\D{0,20}(\d+)", text, re.IGNORECASE)
     if not match:
-        print("Could not find seat info. Here is what I got:")
+        print("Could not find seat info. Cleaned text:")
         print(text[:1500])
         return None
     return int(match.group(1))
