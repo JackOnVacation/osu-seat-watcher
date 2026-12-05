@@ -1,12 +1,11 @@
 import json
 import os
-import re
 import sys
 
 import requests
 
 TERM = "202702"   # Winter 2027
-CRN = "37746"
+CRNS = ["37746"]  # add more CRNs here later, e.g. ["37746", "37747"]
 TOPIC = os.environ.get("NTFY_TOPIC")
 
 API_URL = "https://classes.oregonstate.edu/api/?page=fose&route=details"
@@ -37,55 +36,44 @@ def notify(title, message, priority="default"):
     )
 
 
-def get_seats():
-    payload = {"key": f"crn:{CRN}", "srcdb": TERM, "matched": f"crn:{CRN}"}
+def get_class_info(crn):
+    payload = {"key": f"crn:{crn}", "srcdb": TERM, "matched": f"crn:{crn}"}
     resp = requests.post(API_URL, data=json.dumps(payload), headers=HEADERS, timeout=30)
-
-    print("HTTP status:", resp.status_code)
-    print("Content-Type:", resp.headers.get("Content-Type"))
-    print("First 600 characters of reply:")
-    print(resp.text[:600])
-    print("-----")
-
-    try:
-        data = resp.json()
-    except ValueError:
-        print("Reply was not JSON.")
-        return None
-
-    text = " ".join(str(v) for v in data.values())
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = re.sub(r"\s+", " ", text)
-
-    match = re.search(r"Seats Avail\D{0,20}(\d+)", text, re.IGNORECASE)
-    if not match:
-        print("Could not find seat info. Cleaned text:")
-        print(text[:1500])
-        return None
-    return int(match.group(1))
+    resp.raise_for_status()
+    data = resp.json()
+    return {
+        "code": data.get("code", "?"),
+        "title": data.get("title", "?"),
+        "seats": int(data["ssbsect_seats_avail"]),
+    }
 
 
 def main():
     test_mode = "--test" in sys.argv
-    try:
-        seats = get_seats()
-    except Exception as e:
-        print(f"Error: {e}")
+    failed = False
+
+    for crn in CRNS:
+        try:
+            info = get_class_info(crn)
+        except Exception as e:
+            print(f"CRN {crn}: error: {e}")
+            failed = True
+            continue
+
+        print(f"CRN {crn} ({info['code']}): {info['seats']} seat(s) available")
+
+        if test_mode:
+            notify("Test alert",
+                   f"Script works. {info['code']} (CRN {crn}) has {info['seats']} seats.")
+        elif info["seats"] > 0:
+            notify(
+                f"SEAT OPEN: {info['code']} (CRN {crn})",
+                f"{info['seats']} seat(s) just opened in {info['title']}. Register now!",
+                priority="urgent",
+            )
+
+    if failed:
         sys.exit(1)
-
-    if seats is None:
-        sys.exit(1)
-
-    print(f"CRN {CRN}: {seats} seat(s) available")
-
-    if test_mode:
-        notify("Test alert", f"Script works. CRN {CRN} has {seats} seats.")
-    elif seats > 0:
-        notify(
-            f"SEAT OPEN: CRN {CRN}",
-            f"{seats} seat(s) just opened. Register now!",
-            priority="urgent",
-        )
 
 
 if __name__ == "__main__":
