@@ -5,7 +5,7 @@ import sys
 import requests
 
 TERM = "202702"   # Winter 2027
-CRNS = ["37746"]  # add more CRNs here later, e.g. ["37746", "37747"]
+CRNS = ["37746","37747","37748","37749","37750","37751","38291"]  # add more CRNs here later, e.g. ["37746", "37747"]
 TOPIC = os.environ.get("NTFY_TOPIC")
 
 API_URL = "https://classes.oregonstate.edu/api/?page=fose&route=details"
